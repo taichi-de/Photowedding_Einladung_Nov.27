@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#EFE9DF">
+<title>Photowedding Nov. 2027 🇯🇵</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+         background: #EFE9DF; font-family: "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; color: #2B2622; }
+  .card { width: 100%; max-width: 360px; padding: 36px 28px 30px; background: #FBF7EF; border-radius: 4px;
+          box-shadow: 0 18px 40px rgba(60, 40, 20, .18); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; position: relative; }
+  .card::before { content: ""; position: absolute; left: 0; right: 0; top: 120px; height: 10px;
+                  background: linear-gradient(#B8231A 0 30%, #E8C36A 30% 45%, #B8231A 45% 100%); opacity: .9; }
+  .kanji { font-size: 54px; line-height: 1; margin-bottom: 34px; }
+  h1 { margin: 0; font-weight: 400; font-size: 22px; }
+  p { margin: 0; font-family: system-ui, sans-serif; font-size: 15px; line-height: 1.5; color: #6E655C; }
+  form { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+  label.pw { text-align: left; font-family: system-ui, sans-serif; font-size: 14px; color: #2B2622; display: flex; flex-direction: column; gap: 6px; }
+  input[type=password] { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #D9CFBE; background: #fff; font-size: 17px; }
+  input[type=password]:focus { outline: none; border-color: #A8321F; box-shadow: 0 0 0 3px rgba(168, 50, 31, .15); }
+  .remember { display: flex; align-items: center; gap: 8px; font-family: system-ui, sans-serif; font-size: 14px; color: #6E655C; }
+  .remember input { accent-color: #A8321F; width: 18px; height: 18px; }
+  button { min-height: 50px; border: 0; border-radius: 25px; background: #A8321F; color: #fff; font-size: 16px; font-family: system-ui, sans-serif; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  .err { color: #8E2919; font-family: system-ui, sans-serif; font-size: 14px; min-height: 20px; }
+  noscript p { color: #8E2919; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="kanji" lang="ja" aria-hidden="true">寿</div>
+  <h1>Photowedding Nov. 2027 🇯🇵</h1>
+  <p>Eine Einladung von Taichi &amp; Christina.<br>Bitte gebt das Passwort ein.</p>
+  <form id="f">
+    <label class="pw">Passwort <input type="password" id="pw" autocomplete="current-password" required autofocus></label>
+    <p>__HINT__</p>
+    <label class="remember"><input type="checkbox" id="remember" checked> Auf diesem Gerät merken</label>
+    <button type="submit" id="go">Öffnen</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+  <noscript><p>Bitte JavaScript aktivieren, um die Einladung zu öffnen.</p></noscript>
+</main>
+<script>
+(() => {
+  const P = __PAYLOAD__;
+  const KEY = 'invite-key-' + P.salt;
+  const d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const e = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch (x) { return null; } },
+                  set: (k, v) => { try { localStorage.setItem(k, v); } catch (x) {} },
+                  del: (k) => { try { localStorage.removeItem(k); } catch (x) {} } };
+
+  async function derive(pw) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: d(P.salt), iterations: P.iter, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+  }
+  async function open(key) {
+    const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d(P.iv) }, key, d(P.data));
+    return new TextDecoder().decode(buf);
+  }
+  function show(html) { document.open(); document.write(html); document.close(); }
+
+  (async () => {
+    const saved = store.get(KEY);
+    if (!saved) return;
+    try {
+      const key = await crypto.subtle.importKey('raw', d(saved), 'AES-GCM', false, ['decrypt']);
+      show(await open(key));
+    } catch (x) { store.del(KEY); }
+  })();
+
+  document.getElementById('f').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = document.getElementById('go'), err = document.getElementById('err');
+    err.textContent = '';
+    btn.disabled = true; btn.textContent = 'Einen Moment …';
+    try {
+      const key = await derive(document.getElementById('pw').value);
+      const html = await open(key);
+      if (document.getElementById('remember').checked) store.set(KEY, e(await crypto.subtle.exportKey('raw', key)));
+      show(html);
+    } catch (x) {
+      err.textContent = 'Das Passwort stimmt leider nicht. Versucht es noch einmal.';
+      btn.disabled = false; btn.textContent = 'Öffnen';
+      document.getElementById('pw').select();
+    }
+  });
+})();
+</script>
+</body>
+</html>
