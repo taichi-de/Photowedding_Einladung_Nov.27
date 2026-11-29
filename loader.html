@@ -62,7 +62,11 @@
     const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d(P.iv) }, key, d(P.data));
     return new TextDecoder().decode(buf);
   }
-  function show(html) { document.open(); document.write(html); document.close(); }
+  async function show(html) {
+    // Erst ersetzen, wenn diese Passwort-Seite fertig geladen ist – sonst bleiben ihre Styles hängen
+    if (document.readyState !== 'complete') await new Promise((r) => window.addEventListener('load', r, { once: true }));
+    document.open(); document.write(html); document.close();
+  }
 
   (async () => {
     const saved = store.get(KEY);

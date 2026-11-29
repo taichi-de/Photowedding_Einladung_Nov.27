@@ -7,14 +7,31 @@
 // eine Datei, verschlüsselt sie mit dem Passwort (AES-256-GCM, Schlüssel
 // per PBKDF2) und schreibt docs/index.html. Nur docs/ wird veröffentlicht.
 //
-// Passwort per Umgebungsvariable (sonst wird gefragt):
-//   SITE_PASSWORD=Familienname node build.mjs
+// Passwort: aus der Datei .env (SITE_PASSWORD=…), aus einer Umgebungsvariable
+// oder es wird beim Bauen gefragt.
 // Groß-/Kleinschreibung und Leerzeichen am Rand sind egal.
 // ==========================================================
 import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { webcrypto as crypto } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
+
+const major = Number(process.versions.node.split('.')[0]);
+if (major < 18) {
+  console.error(`Node ${process.versions.node} ist zu alt. Bitte Node 18 oder neuer installieren: https://nodejs.org`);
+  process.exit(1);
+}
+
+// .env einlesen (funktioniert mit jeder Node-Version, kein --env-file nötig)
+let fromEnvFile = false;
+if (existsSync('.env')) {
+  for (const line of (await readFile('.env', 'utf8')).split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/i);
+    if (!m || line.trim().startsWith('#')) continue;
+    const val = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (process.env[m[1]] === undefined) { process.env[m[1]] = val; if (m[1] === 'SITE_PASSWORD') fromEnvFile = true; }
+  }
+}
 
 const ITERATIONS = 600000;
 const HINT = process.env.SITE_HINT || 'Tipp: unser Familienname';
@@ -40,6 +57,7 @@ async function main() {
     html = html.replace(tag, () => inline);
   }
 
+  const source = process.env.SITE_PASSWORD === undefined ? 'Eingabe' : (fromEnvFile ? 'Datei .env' : 'Umgebungsvariable des Terminals (überschreibt .env!)');
   const raw = process.env.SITE_PASSWORD ?? (await ask('Passwort für die Einladung: '));
   const pw = normalize(raw);
   if (pw.length < 3) throw new Error('Passwort zu kurz.');
@@ -62,6 +80,7 @@ async function main() {
   await writeFile('docs/.nojekyll', '');
   // Musik & andere Dateien (nicht verschlüsselt – nur lizenzfreie Inhalte hineinlegen!)
   if (existsSync('site/assets')) await cp('site/assets', 'docs/assets', { recursive: true });
+  console.log(`Passwort aus: ${source} – beginnt mit „${pw.slice(0, 2)}…“ (${pw.length} Zeichen, kleingeschrieben)`);
   console.log(`Fertig: docs/index.html (${Math.round(loader.length / 1024)} KB, verschlüsselt).`);
 }
 
